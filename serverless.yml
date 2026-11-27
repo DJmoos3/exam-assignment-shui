@@ -1,0 +1,129 @@
+service: shui
+
+frameworkVersion: '4'
+
+provider:
+  name: aws
+  runtime: nodejs22.x
+  region: eu-north-1
+  stage: ${opt:stage, 'dev'}
+  environment:
+    USERS_TABLE: ${self:service}-users-${sls:stage}
+    POSTS_TABLE: ${self:service}-posts-${sls:stage}
+    # Läses från .env lokalt (se .env.example). Deployen avbryts om den saknas.
+    JWT_SECRET: ${env:JWT_SECRET}
+  iam:
+    role:
+      statements:
+        - Effect: Allow
+          Action:
+            - dynamodb:GetItem
+            - dynamodb:PutItem
+            - dynamodb:UpdateItem
+            - dynamodb:DeleteItem
+            - dynamodb:Scan
+            - dynamodb:Query
+          Resource:
+            - Fn::GetAtt: [UsersTable, Arn]
+            - Fn::GetAtt: [PostsTable, Arn]
+            - Fn::Join:
+                - '/'
+                - - Fn::GetAtt: [PostsTable, Arn]
+                  - 'index/*'
+
+build:
+  esbuild:
+    bundle: true
+    minify: false
+
+functions:
+  # --- Auth (G) ---
+  register:
+    handler: src/handlers/register.handler
+    events:
+      - httpApi:
+          method: POST
+          path: /auth/register
+
+  login:
+    handler: src/handlers/login.handler
+    events:
+      - httpApi:
+          method: POST
+          path: /auth/login
+
+  # --- Posts (G) ---
+  getPosts:
+    handler: src/handlers/getPosts.handler
+    events:
+      - httpApi:
+          method: GET
+          path: /posts
+
+  getPost:
+    handler: src/handlers/getPost.handler
+    events:
+      - httpApi:
+          method: GET
+          path: /posts/{postId}
+
+  createPost:
+    handler: src/handlers/createPost.handler
+    events:
+      - httpApi:
+          method: POST
+          path: /posts
+
+  updatePost:
+    handler: src/handlers/updatePost.handler
+    events:
+      - httpApi:
+          method: PUT
+          path: /posts/{postId}
+
+  deletePost:
+    handler: src/handlers/deletePost.handler
+    events:
+      - httpApi:
+          method: DELETE
+          path: /posts/{postId}
+
+resources:
+  Resources:
+    UsersTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: ${self:provider.environment.USERS_TABLE}
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - AttributeName: username
+            AttributeType: S
+        KeySchema:
+          - AttributeName: username
+            KeyType: HASH
+
+    PostsTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: ${self:provider.environment.POSTS_TABLE}
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - AttributeName: id
+            AttributeType: S
+          - AttributeName: username
+            AttributeType: S
+          - AttributeName: createdAt
+            AttributeType: S
+        KeySchema:
+          - AttributeName: id
+            KeyType: HASH
+        GlobalSecondaryIndexes:
+          # Används för GET /posts?username=...
+          - IndexName: UsernameIndex
+            KeySchema:
+              - AttributeName: username
+                KeyType: HASH
+              - AttributeName: createdAt
+                KeyType: RANGE
+            Projection:
+              ProjectionType: ALL
