@@ -13,12 +13,15 @@
   "dependencies": {
     "@aws-sdk/client-dynamodb": "^3.700.0",
     "@aws-sdk/lib-dynamodb": "^3.700.0",
-    "@middy/core": "^5.5.1",
+    "@middy/core": "^4.7.0",
     "bcryptjs": "^2.4.3",
     "jsonwebtoken": "^9.0.2",
     "zod": "^4.0.0"
   },
   "devDependencies": {
     "serverless": "^4.0.0"
+  },
+  "allowScripts": {
+    "serverless@4.47.0": true
   }
 }
